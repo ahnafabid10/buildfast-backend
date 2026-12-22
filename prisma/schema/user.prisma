@@ -1,0 +1,28 @@
+model User {
+  id                      String       @id @default(uuid())
+  name                    String       @db.VarChar(255)
+  username                String       @unique @db.VarChar(50)
+  email                   String       @unique
+  password                String
+  role                    Role         @default(USER)
+  activeStatus            ActiveStatus @default(ACTIVE)
+  sessionVersion          Int          @default(0)
+
+  profilePhoto            String?
+  bio                     String?      @db.VarChar(300)
+  website                 String?      @db.VarChar(255)
+  location                String?      @db.VarChar(100)
+
+  isVerified              Boolean      @default(false)
+  verificationOtp         String?
+  verificationOtpExpires  DateTime?
+  resetPasswordOtp        String?
+  resetPasswordOtpExpires DateTime?
+  otpSendCount            Int          @default(0)
+  otpFirstSentAt          DateTime?
+
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  @@map("users")
+}
