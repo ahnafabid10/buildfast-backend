@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
 import { JwtPayload } from "jsonwebtoken";
 import config from "../../config";
+import { OTP_CONFIG } from "../../config/otp.config";
 import { prisma } from "../../lib/prisma";
 import {
   generateOtp,
@@ -14,6 +15,7 @@ import { HttpError } from "../../utils/HttpError";
 import { jwtUtils } from "../../utils/jwt";
 import { RESERVED_USERNAMES } from "../../utils/zodHelpers";
 import { IAuthResponse, IAuthUser, IGoogleLoginUser, ILoginUser } from "./auth.interface";
+import { enforceEmailOtpSendLimits } from "./otpRateLimiter";
 
 const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
 
@@ -303,75 +305,163 @@ const refreshToken = async (token?: string): Promise<{ accessToken: string }> =>
 
 const verifyEmail = async (email: string, otp: string) => {
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
+  const context = `verify-email:${normalizedEmail}`;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        isVerified: boolean;
+        verificationOtp: string | null;
+        verificationOtpExpires: Date | null;
+        verificationOtpAttempts: number;
+      }>
+    >`SELECT id, "isVerified", "verificationOtp", "verificationOtpExpires", "verificationOtpAttempts" FROM "users" WHERE email = ${normalizedEmail} FOR UPDATE`;
+
+    const row = rows[0];
+
+    if (!row || row.isVerified || !row.verificationOtp) {
+      verifyOtpHash(otp, null, context);
+      return { outcome: "INVALID" as const };
+    }
+
+    if (
+      !row.verificationOtpExpires ||
+      Date.now() > new Date(row.verificationOtpExpires).getTime()
+    ) {
+      verifyOtpHash(otp, row.verificationOtp, context);
+      await tx.user.update({
+        where: { id: row.id },
+        data: {
+          verificationOtp: null,
+          verificationOtpExpires: null,
+          verificationOtpAttempts: 0,
+        },
+      });
+      return { outcome: "EXPIRED" as const };
+    }
+
+    const isValid = verifyOtpHash(otp, row.verificationOtp, context);
+
+    if (!isValid) {
+      const nextAttempts = row.verificationOtpAttempts + 1;
+      if (nextAttempts >= OTP_CONFIG.maxVerifyAttempts) {
+        await tx.user.update({
+          where: { id: row.id },
+          data: {
+            verificationOtp: null,
+            verificationOtpExpires: null,
+            verificationOtpAttempts: 0,
+          },
+        });
+        return { outcome: "MAX_ATTEMPTS" as const, remainingAttempts: 0 };
+      }
+
+      await tx.user.update({
+        where: { id: row.id },
+        data: { verificationOtpAttempts: nextAttempts },
+      });
+      return {
+        outcome: "WRONG" as const,
+        remainingAttempts: OTP_CONFIG.maxVerifyAttempts - nextAttempts,
+      };
+    }
+
+    await tx.user.update({
+      where: { id: row.id },
+      data: {
+        isVerified: true,
+        verificationOtp: null,
+        verificationOtpExpires: null,
+        verificationOtpAttempts: 0,
+      },
+    });
+
+    return { outcome: "VERIFIED" as const };
   });
 
-  if (!user) {
-    throw new HttpError(400, "User with this email was not found.");
+  if (result.outcome === "VERIFIED") {
+    return { message: "Email address verified successfully!" };
   }
 
-  if (user.isVerified) {
-    return { message: "Email is already verified." };
-  }
-
-  if (!verifyOtpHash(otp, user.verificationOtp)) {
-    throw new HttpError(400, "Invalid verification OTP code.");
-  }
-
-  if (!user.verificationOtpExpires || new Date() > user.verificationOtpExpires) {
+  if (result.outcome === "EXPIRED") {
     throw new HttpError(
       400,
-      "Verification OTP code has expired. Please request a new code."
+      "This verification code has expired. Please request a new code.",
+      "OTP_EXPIRED",
+      { remainingAttempts: 0 }
     );
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      isVerified: true,
-      verificationOtp: null,
-      verificationOtpExpires: null,
-    },
-  });
+  if (result.outcome === "MAX_ATTEMPTS") {
+    throw new HttpError(
+      400,
+      "Too many incorrect attempts. This code has been invalidated — please request a new code.",
+      "OTP_MAX_ATTEMPTS",
+      { remainingAttempts: 0 }
+    );
+  }
 
-  return { message: "Email address verified successfully!" };
+  if (result.outcome === "WRONG") {
+    throw new HttpError(
+      400,
+      `Incorrect verification code. ${result.remainingAttempts} ${result.remainingAttempts === 1 ? "attempt" : "attempts"} remaining.`,
+      "OTP_WRONG",
+      { remainingAttempts: result.remainingAttempts }
+    );
+  }
+
+  throw new HttpError(
+    400,
+    "Invalid or expired verification code. Please check the code or request a new one.",
+    "OTP_INVALID"
+  );
 };
 
 const resendVerificationOtp = async (email: string) => {
+  const genericMessage =
+    "If an unverified account exists for this email, a 6-digit verification code has been sent.";
   const normalizedEmail = email.toLowerCase().trim();
-  const user = await prisma.user.findUnique({
-    where: { email: normalizedEmail },
-  });
 
-  if (!user) {
-    throw new HttpError(400, "User with this email was not found.");
-  }
-
-  if (user.isVerified) {
-    throw new HttpError(400, "Email address is already verified.");
-  }
-
-  const { newCount, firstSentAt } = checkAndIncrementOtpRateLimit(user);
+  const { cooldownSeconds } = await enforceEmailOtpSendLimits(normalizedEmail);
 
   const otp = generateOtp();
-  const otpExpiresAt = new Date(Date.now() + EIGHT_HOURS_MS);
+  const otpHash = hashOtp(otp, `verify-email:${normalizedEmail}`);
+  const now = new Date();
+  const otpExpiresAt = new Date(now.getTime() + OTP_CONFIG.codeExpiryMs);
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      verificationOtp: hashOtp(otp),
-      verificationOtpExpires: otpExpiresAt,
-      otpSendCount: newCount,
-      otpFirstSentAt: firstSentAt,
-    },
+  const shouldSend = await prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<
+      Array<{ id: string; isVerified: boolean }>
+    >`SELECT id, "isVerified" FROM "users" WHERE email = ${normalizedEmail} FOR UPDATE`;
+
+    const row = rows[0];
+    if (!row || row.isVerified) {
+      return false;
+    }
+
+    await tx.user.update({
+      where: { id: row.id },
+      data: {
+        verificationOtp: otpHash,
+        verificationOtpExpires: otpExpiresAt,
+        verificationOtpAttempts: 0,
+        verificationOtpSentAt: now,
+      },
+    });
+
+    return true;
   });
 
-  await sendVerificationOtpEmail(user.email, otp);
+  if (shouldSend) {
+    try {
+      await sendVerificationOtpEmail(normalizedEmail, otp);
+    } catch {
+      console.error("Verification email delivery failed; resend remains available.");
+    }
+  }
 
-  return {
-    message: `Verification OTP code sent to your email (${newCount}/2 sent in 8 hours).`,
-  };
+  return { message: genericMessage, cooldownSeconds };
 };
 
 const forgotPassword = async (email: string) => {
@@ -394,7 +484,7 @@ const forgotPassword = async (email: string) => {
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      resetPasswordOtp: hashOtp(otp),
+      resetPasswordOtp: hashOtp(otp, `reset-password:${normalizedEmail}`),
       resetPasswordOtpExpires: otpExpiresAt,
       otpSendCount: newCount,
       otpFirstSentAt: firstSentAt,
@@ -416,7 +506,7 @@ const resetPassword = async (email: string, otp: string, newPassword: string) =>
     throw new HttpError(400, "User with this email was not found.");
   }
 
-  if (!verifyOtpHash(otp, user.resetPasswordOtp)) {
+  if (!verifyOtpHash(otp, user.resetPasswordOtp, `reset-password:${normalizedEmail}`)) {
     throw new HttpError(400, "Invalid password reset OTP code.");
   }
 

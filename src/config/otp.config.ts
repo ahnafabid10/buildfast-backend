@@ -1,0 +1,16 @@
+export const OTP_CONFIG = {
+  codeLength: 6,
+  codeExpiryMinutes: 30,
+  codeExpiryMs: 30 * 60 * 1000,
+  maxVerifyAttempts: 5,
+  resendCooldownSeconds: 60,
+  resendCooldownMs: 60 * 1000,
+  maxSendsPerEmailPerHour: 5,
+  emailHourWindowMs: 60 * 60 * 1000,
+  maxSendsPerEmailPerDay: 10,
+  emailDayWindowMs: 24 * 60 * 60 * 1000,
+  maxSendsPerIpPerHour: 20,
+  ipSendWindowMs: 60 * 60 * 1000,
+  maxVerifyPerIpPer10Min: 30,
+  ipVerifyWindowMs: 10 * 60 * 1000,
+} as const;

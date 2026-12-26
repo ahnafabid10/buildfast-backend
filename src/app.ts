@@ -2,6 +2,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { Application } from "express";
 import config from "./config";
+import { OTP_CONFIG } from "./config/otp.config";
 import { errorHandler } from "./middlewares/errorHandler";
 import {
   allowedOrigins,
@@ -43,7 +44,11 @@ app.get("/", (_req, res) => {
   res.json({ service: "BuildFast API", status: "ok" });
 });
 
-app.use("/api/users/register", rateLimit("register", 5, 3_600_000));
+app.use(
+  "/api/users/register",
+  rateLimit("otp-send-ip", OTP_CONFIG.maxSendsPerIpPerHour, OTP_CONFIG.ipSendWindowMs),
+  rateLimit("register", 5, 3_600_000)
+);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 

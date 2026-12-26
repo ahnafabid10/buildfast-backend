@@ -12,6 +12,8 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   let message = "The service is temporarily unavailable. Please try again.";
   let code: string | undefined;
   let errors: IValidationIssue[] | undefined;
+  let retryAfterSeconds: number | undefined;
+  let remainingAttempts: number | undefined;
 
   if (error instanceof ZodError) {
     status = 400;
@@ -40,6 +42,15 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     status = error.statusCode;
     message = error.message;
     code = error.code;
+    if (error.details) {
+      if (typeof error.details.retryAfterSeconds === "number") {
+        retryAfterSeconds = Math.max(1, Math.ceil(error.details.retryAfterSeconds));
+        res.set("Retry-After", String(retryAfterSeconds));
+      }
+      if (typeof error.details.remainingAttempts === "number") {
+        remainingAttempts = error.details.remainingAttempts;
+      }
+    }
   } else if (
     error instanceof SyntaxError &&
     "status" in error &&
@@ -80,6 +91,8 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     message = "The service is temporarily unavailable. Please try again.";
     code = undefined;
     errors = undefined;
+    retryAfterSeconds = undefined;
+    remainingAttempts = undefined;
   }
 
   res.status(status).json({
@@ -87,6 +100,8 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
     statusCode: status,
     message,
     ...(code ? { code } : {}),
+    ...(typeof retryAfterSeconds === "number" ? { retryAfterSeconds } : {}),
+    ...(typeof remainingAttempts === "number" ? { remainingAttempts } : {}),
     ...(errors ? { errors } : {}),
   });
 };

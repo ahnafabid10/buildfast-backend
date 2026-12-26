@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { OTP_CONFIG } from "../../config/otp.config";
 import { rateLimit } from "../../middlewares/security";
 import { validateRequest } from "../../middlewares/validateRequest";
 import { authController } from "./auth.controller";
@@ -40,14 +41,14 @@ router.post("/logout", authController.logout);
 
 router.post(
   "/verify-email",
-  rateLimit("verify", 10, ONE_MINUTE_MS),
+  rateLimit("otp-verify-ip", OTP_CONFIG.maxVerifyPerIpPer10Min, OTP_CONFIG.ipVerifyWindowMs),
   validateRequest(verifyEmailSchema),
   authController.verifyEmail
 );
 
 router.post(
   "/resend-verification-otp",
-  rateLimit("resend", 4, ONE_HOUR_MS),
+  rateLimit("otp-send-ip", OTP_CONFIG.maxSendsPerIpPerHour, OTP_CONFIG.ipSendWindowMs),
   validateRequest(resendOtpSchema),
   authController.resendVerificationOtp
 );

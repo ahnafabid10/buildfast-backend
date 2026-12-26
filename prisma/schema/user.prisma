@@ -16,6 +16,8 @@ model User {
   isVerified              Boolean      @default(false)
   verificationOtp         String?
   verificationOtpExpires  DateTime?
+  verificationOtpAttempts Int          @default(0)
+  verificationOtpSentAt   DateTime?
   resetPasswordOtp        String?
   resetPasswordOtpExpires DateTime?
   otpSendCount            Int          @default(0)

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { RequestHandler } from "express";
+import { Request, RequestHandler } from "express";
 import config from "../config";
 import { prisma } from "../lib/prisma";
 import { HttpError } from "../utils/HttpError";
@@ -10,6 +10,14 @@ export const allowedOrigins = (): string[] =>
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);
+
+export const getClientIp = (req: Request): string => {
+  const trustProxyEnabled = Boolean(req.app?.get("trust proxy"));
+  if (trustProxyEnabled) {
+    return req.ip || req.socket?.remoteAddress || "unknown";
+  }
+  return req.socket?.remoteAddress || "unknown";
+};
 
 export const securityHeaders: RequestHandler = (_req, res, next) => {
   res.set({
@@ -60,24 +68,28 @@ export const rateLimit = (
   windowMs = 60_000
 ): RequestHandler =>
   catchAsync(async (req, res, next) => {
-    const period = Math.floor(Date.now() / windowMs);
-    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const now = Date.now();
+    const period = Math.floor(now / windowMs);
+    const windowEndMs = (period + 1) * windowMs;
+    const clientIp = getClientIp(req);
     const identity = `${scope}:${clientIp}:${period}`;
     const secret = config.security.rate_limit_hash_secret || config.jwt.access_secret;
     const id = createHmac("sha256", secret).update(identity).digest("hex");
 
     const bucket = await prisma.rateLimitBucket.upsert({
       where: { id },
-      create: { id, count: 1, expiresAt: new Date((period + 1) * windowMs) },
+      create: { id, count: 1, expiresAt: new Date(windowEndMs) },
       update: { count: { increment: 1 } },
     });
 
     if (bucket.count > max) {
-      res.set("Retry-After", String(Math.ceil(windowMs / 1000)));
+      const retryAfterSeconds = Math.max(1, Math.ceil((windowEndMs - now) / 1000));
+      res.set("Retry-After", String(retryAfterSeconds));
       throw new HttpError(
         429,
-        "Too many requests. Please try again shortly.",
-        "RATE_LIMITED"
+        `Too many requests. Please try again in ${retryAfterSeconds} seconds.`,
+        "RATE_LIMITED",
+        { retryAfterSeconds }
       );
     }
 

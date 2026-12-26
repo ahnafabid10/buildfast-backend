@@ -110,7 +110,7 @@ const resendVerificationOtp = catchAsync(async (req: Request, res: Response) => 
     success: true,
     statusCode: httpStatus.OK,
     message: result.message,
-    data: null,
+    data: { cooldownSeconds: result.cooldownSeconds },
   });
 });
 

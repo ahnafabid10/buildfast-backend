@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import path from "path";
 import { z } from "zod";
+import { OTP_CONFIG } from "./otp.config";
 
 dotenv.config({ path: path.join(process.cwd(), ".env") });
 
@@ -24,6 +25,7 @@ const envSchema = z
     SENDER_EMAIL: z.string().default("no-reply@buildfast.com"),
 
     RATE_LIMIT_HASH_SECRET: z.string().optional(),
+    OTP_HMAC_SECRET: z.string().optional(),
     COOKIE_SAME_SITE: z.enum(["lax", "none", "strict"]).default("lax"),
     TRUST_PROXY: z.string().optional(),
     VERCEL: z.string().optional(),
@@ -60,6 +62,14 @@ const envSchema = z
           code: "custom",
           path: ["JWT_REFRESH_SECRET"],
           message: "JWT_REFRESH_SECRET must contain at least 32 characters in production.",
+        });
+      }
+
+      if (env.OTP_HMAC_SECRET && env.OTP_HMAC_SECRET.length < 32) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["OTP_HMAC_SECRET"],
+          message: "OTP_HMAC_SECRET must contain at least 32 characters in production.",
         });
       }
     }
@@ -102,6 +112,14 @@ const config = {
     rate_limit_hash_secret: env.RATE_LIMIT_HASH_SECRET || "",
     cookie_same_site: env.COOKIE_SAME_SITE,
     trust_proxy: env.TRUST_PROXY === "1" || env.VERCEL === "1",
+  },
+  otp: {
+    ...OTP_CONFIG,
+    hmac_secret:
+      env.OTP_HMAC_SECRET ||
+      env.RATE_LIMIT_HASH_SECRET ||
+      env.JWT_ACCESS_SECRET ||
+      "buildfast_dev_otp_hmac_secret_key_change_in_prod",
   },
 } as const;
 

@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import config from "../../config";
+import { OTP_CONFIG } from "../../config/otp.config";
 import { prisma } from "../../lib/prisma";
 import {
   generateOtp,
@@ -8,13 +9,13 @@ import {
 } from "../../utils/email.service";
 import { HttpError } from "../../utils/HttpError";
 import { privateUserSelect } from "../../utils/publicUser";
+import { enforceEmailOtpSendLimits } from "../auth/otpRateLimiter";
 import { IRegisterUserPayload, IUpdateProfilePayload } from "./user.interface";
 
-const EIGHT_HOURS_MS = 8 * 60 * 60 * 1000;
-
 const registerUserIntoDB = async (payload: IRegisterUserPayload) => {
-  const { name, username, email, password, profilePhoto, bio, website, location } =
+  const { name, username, password, profilePhoto, bio, website, location } =
     payload;
+  const email = payload.email.toLowerCase().trim();
 
   const existing = await prisma.user.findFirst({
     where: {
@@ -27,8 +28,11 @@ const registerUserIntoDB = async (payload: IRegisterUserPayload) => {
     throw new HttpError(409, "This email or username is already registered.");
   }
 
+  await enforceEmailOtpSendLimits(email);
+
   const hashedPassword = await bcrypt.hash(password, config.bcrypt_salt_rounds);
   const otp = generateOtp();
+  const now = new Date();
 
   const user = await prisma.user.create({
     data: {
@@ -41,10 +45,12 @@ const registerUserIntoDB = async (payload: IRegisterUserPayload) => {
       bio: bio || null,
       website: website || null,
       location: location || null,
-      verificationOtp: hashOtp(otp),
-      verificationOtpExpires: new Date(Date.now() + EIGHT_HOURS_MS),
+      verificationOtp: hashOtp(otp, `verify-email:${email}`),
+      verificationOtpExpires: new Date(now.getTime() + OTP_CONFIG.codeExpiryMs),
+      verificationOtpAttempts: 0,
+      verificationOtpSentAt: now,
       otpSendCount: 1,
-      otpFirstSentAt: new Date(),
+      otpFirstSentAt: now,
     },
     select: privateUserSelect,
   });
