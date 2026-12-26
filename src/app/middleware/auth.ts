@@ -2,8 +2,8 @@ import { Request, RequestHandler } from "express";
 import { Role } from "@prisma/client";
 import config from "../config";
 import { prisma } from "../lib/prisma";
-import { catchAsync } from "../utils/catchAsync";
-import { HttpError } from "../utils/HttpError";
+import { catchAsync } from "../shared/catchAsync";
+import { HttpError } from "../errorHelpers/HttpError";
 import { jwtUtils } from "../utils/jwt";
 
 declare global {

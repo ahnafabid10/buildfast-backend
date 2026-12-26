@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { Role } from "@prisma/client";
-import { auth } from "../../middlewares/auth";
-import { validateRequest } from "../../middlewares/validateRequest";
+import { auth } from "../../middleware/auth";
+import { validateRequest } from "../../middleware/validateRequest";
 import { userController } from "./user.controller";
 import { registerUserSchema, updateProfileSchema } from "./user.validation";
 

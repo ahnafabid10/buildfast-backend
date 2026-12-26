@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import config from "../../config";
 import { OTP_CONFIG } from "../../config/otp.config";
 import { prisma } from "../../lib/prisma";
-import { HttpError } from "../../utils/HttpError";
+import { HttpError } from "../../errorHelpers/HttpError";
 
 const buildBucketId = (key: string): string => {
   const secret = config.security.rate_limit_hash_secret || config.otp.hmac_secret;

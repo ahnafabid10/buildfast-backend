@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { OTP_CONFIG } from "../../config/otp.config";
-import { rateLimit } from "../../middlewares/security";
-import { validateRequest } from "../../middlewares/validateRequest";
+import { rateLimit } from "../../middleware/security";
+import { validateRequest } from "../../middleware/validateRequest";
 import { authController } from "./auth.controller";
 import {
   forgotPasswordSchema,

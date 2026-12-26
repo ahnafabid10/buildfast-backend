@@ -2,9 +2,9 @@ import { CookieOptions, Request, Response } from "express";
 import httpStatus from "http-status";
 import config from "../../config";
 import { prisma } from "../../lib/prisma";
-import { catchAsync } from "../../utils/catchAsync";
+import { catchAsync } from "../../shared/catchAsync";
 import { jwtUtils } from "../../utils/jwt";
-import { sendResponse } from "../../utils/sendResponse";
+import { sendResponse } from "../../shared/sendResponse";
 import { authService } from "./auth.service";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;

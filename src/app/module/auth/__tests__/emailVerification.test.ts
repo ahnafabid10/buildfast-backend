@@ -4,12 +4,12 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import express from "express";
-import app from "../../../app";
+import app from "../../../../app";
 import config from "../../../config";
 import { OTP_CONFIG } from "../../../config/otp.config";
 import { prisma } from "../../../lib/prisma";
-import { errorHandler } from "../../../middlewares/errorHandler";
-import { rateLimit } from "../../../middlewares/security";
+import { errorHandler } from "../../../middleware/errorHandler";
+import { rateLimit } from "../../../middleware/security";
 import {
   type IEmailPayload,
   hashOtp,

@@ -7,7 +7,7 @@ import {
   hashOtp,
   sendVerificationOtpEmail,
 } from "../../utils/email.service";
-import { HttpError } from "../../utils/HttpError";
+import { HttpError } from "../../errorHelpers/HttpError";
 import { privateUserSelect } from "../../utils/publicUser";
 import { enforceEmailOtpSendLimits } from "../auth/otpRateLimiter";
 import { IRegisterUserPayload, IUpdateProfilePayload } from "./user.interface";

@@ -2,8 +2,8 @@ import { createHmac } from "node:crypto";
 import { Request, RequestHandler } from "express";
 import config from "../config";
 import { prisma } from "../lib/prisma";
-import { HttpError } from "../utils/HttpError";
-import { catchAsync } from "../utils/catchAsync";
+import { HttpError } from "../errorHelpers/HttpError";
+import { catchAsync } from "../shared/catchAsync";
 
 export const allowedOrigins = (): string[] =>
   (config.app_url || "http://localhost:3000")

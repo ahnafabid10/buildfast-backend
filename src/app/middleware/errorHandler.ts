@@ -1,6 +1,6 @@
 import { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
-import { HttpError } from "../utils/HttpError";
+import { HttpError } from "../errorHelpers/HttpError";
 
 interface IValidationIssue {
   field: string;

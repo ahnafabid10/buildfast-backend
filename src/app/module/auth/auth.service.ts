@@ -11,7 +11,7 @@ import {
   sendVerificationOtpEmail,
   verifyOtpHash,
 } from "../../utils/email.service";
-import { HttpError } from "../../utils/HttpError";
+import { HttpError } from "../../errorHelpers/HttpError";
 import { jwtUtils } from "../../utils/jwt";
 import { RESERVED_USERNAMES } from "../../utils/zodHelpers";
 import { IAuthResponse, IAuthUser, IGoogleLoginUser, ILoginUser } from "./auth.interface";
