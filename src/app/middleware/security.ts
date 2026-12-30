@@ -6,7 +6,7 @@ import { HttpError } from "../errorHelpers/HttpError";
 import { catchAsync } from "../shared/catchAsync";
 
 export const allowedOrigins = (): string[] =>
-  (config.app_url || "http://localhost:3000")
+  (config.app_url || "http://localhost:3050")
     .split(",")
     .map((value) => value.trim())
     .filter(Boolean);

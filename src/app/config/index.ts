@@ -8,9 +8,9 @@ dotenv.config({ path: path.join(process.cwd(), ".env") });
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    PORT: z.coerce.number().int().positive().default(5010),
+    PORT: z.coerce.number().int().positive().default(5050),
     DATABASE_URL: z.string().optional(),
-    APP_URL: z.string().default("http://localhost:3000"),
+    APP_URL: z.string().default("http://localhost:3050"),
 
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(10),
     JWT_ACCESS_SECRET: z.string().optional(),
