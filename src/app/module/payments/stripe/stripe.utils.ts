@@ -9,6 +9,10 @@ import {
   isPlanStripeConfigured,
   isSubscriptionCurrentlyActive,
 } from "./stripe.config";
+import {
+  type PaymentEmailStatus,
+  sendInvoiceEmailIfNeeded,
+} from "./stripe.email";
 
 export interface ISubscriptionStatusResponse {
   plan: SubscriptionPlan;
@@ -108,6 +112,27 @@ export const handleCheckoutCompleted = async (
   session: Stripe.Checkout.Session
 ): Promise<Subscription | null> => {
   if (session.mode !== "subscription") {
+    return null;
+  }
+
+  if (session.payment_status === "unpaid") {
+    const pendingUserId = session.metadata?.userId;
+    if (pendingUserId) {
+      const pendingPlan =
+        parsePlanMetadata(session.metadata?.plan) ?? SubscriptionPlan.PRO;
+      await sendInvoiceEmailIfNeeded({
+        userId: pendingUserId,
+        status: "PENDING",
+        dedupeKey: session.id,
+        planName: PLAN_CATALOG[pendingPlan].name,
+        amountCents:
+          session.amount_total ?? PLAN_CATALOG[pendingPlan].priceMonthly * 100,
+        currency: session.currency || "usd",
+        invoiceNumber: session.id,
+        invoiceDate: new Date((session.created || Date.now() / 1000) * 1000),
+        hostedInvoiceUrl: session.url,
+      });
+    }
     return null;
   }
 
@@ -220,7 +245,82 @@ export const handleCheckoutCompleted = async (
     }
   }
 
+  // Send invoice confirmation email outside the DB transaction (deduped atomically).
+  if (subscription) {
+    const latestInvoiceId = extractStripeId(stripeSubscription.latest_invoice);
+    let invoiceData: Stripe.Invoice | null = null;
+    if (latestInvoiceId) {
+      try {
+        invoiceData = await stripe.invoices.retrieve(latestInvoiceId);
+      } catch {
+        console.warn("Stripe email: could not retrieve latest invoice details");
+      }
+    }
+
+    await sendInvoiceEmailIfNeeded({
+      userId,
+      status: "PAID",
+      dedupeKey: invoiceData?.id || latestInvoiceId || session.id,
+      planName: PLAN_CATALOG[resolvedPlan].name,
+      amountCents:
+        invoiceData?.amount_paid ??
+        session.amount_total ??
+        PLAN_CATALOG[resolvedPlan].priceMonthly * 100,
+      currency: invoiceData?.currency || session.currency || "usd",
+      invoiceNumber: invoiceData?.number || invoiceData?.id || session.id,
+      invoiceDate: new Date(
+        ((invoiceData?.created ?? session.created) || Date.now() / 1000) * 1000
+      ),
+      periodEnd: currentPeriodEnd,
+      hostedInvoiceUrl: invoiceData?.hosted_invoice_url ?? null,
+      invoicePdfUrl: invoiceData?.invoice_pdf ?? null,
+    });
+  }
+
   return subscription;
+};
+
+export const handleInvoiceEvent = async (
+  invoice: Stripe.Invoice,
+  status: PaymentEmailStatus
+): Promise<void> => {
+  const stripeCustomerId = extractStripeId(invoice.customer);
+  if (!stripeCustomerId) {
+    return;
+  }
+
+  const subscription = await prisma.subscription.findUnique({
+    where: { stripeCustomerId },
+    select: {
+      userId: true,
+      plan: true,
+      currentPeriodEnd: true,
+    },
+  });
+
+  if (!subscription) {
+    return;
+  }
+
+  const firstLine = invoice.lines?.data?.[0];
+  const amountCents =
+    status === "PAID"
+      ? (invoice.amount_paid ?? 0)
+      : (invoice.amount_due ?? invoice.amount_paid ?? 0);
+
+  await sendInvoiceEmailIfNeeded({
+    userId: subscription.userId,
+    status,
+    dedupeKey: invoice.id,
+    planName: firstLine?.description || PLAN_CATALOG[subscription.plan].name,
+    amountCents,
+    currency: invoice.currency || "usd",
+    invoiceNumber: invoice.number || invoice.id,
+    invoiceDate: new Date((invoice.created || Date.now() / 1000) * 1000),
+    periodEnd: status === "PAID" ? subscription.currentPeriodEnd : null,
+    hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+    invoicePdfUrl: invoice.invoice_pdf ?? null,
+  });
 };
 
 export const handleChangeSubscription = async (

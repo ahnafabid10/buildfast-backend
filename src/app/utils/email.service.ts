@@ -58,7 +58,7 @@ export const verifyOtpHash = (
   );
 };
 
-const sendEmail = async (payload: IEmailPayload) => {
+export const sendEmail = async (payload: IEmailPayload) => {
   if (testTransport) {
     return testTransport(payload);
   }

@@ -13,6 +13,7 @@ import {
   formatSubscriptionStatus,
   handleChangeSubscription,
   handleCheckoutCompleted,
+  handleInvoiceEvent,
 } from "./stripe.utils";
 
 export interface IInvoiceItem {
@@ -334,6 +335,15 @@ const handleWebhook = async (
   switch (event.type) {
     case "checkout.session.completed":
       await handleCheckoutCompleted(event.data.object);
+      break;
+    case "invoice.paid":
+      await handleInvoiceEvent(event.data.object, "PAID");
+      break;
+    case "invoice.payment_action_required":
+      await handleInvoiceEvent(event.data.object, "PENDING");
+      break;
+    case "invoice.payment_failed":
+      await handleInvoiceEvent(event.data.object, "FAILED");
       break;
     case "customer.subscription.updated":
     case "customer.subscription.deleted":

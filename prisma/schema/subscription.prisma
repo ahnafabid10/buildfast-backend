@@ -8,12 +8,16 @@ model Subscription {
   status               SubscriptionStatus @default(ACTIVE)
   currentPeriodEnd     DateTime?
 
-  stripeCustomerId     String?            @unique
-  stripeSubscriptionId String?            @unique
-  stripePriceId        String?
+  stripeCustomerId          String?            @unique
+  stripeSubscriptionId      String?            @unique
+  stripePriceId             String?
 
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  lastPaidEmailInvoiceId    String?
+  lastPendingEmailInvoiceId String?
+  lastFailedEmailInvoiceId  String?
+
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
 
   @@map("subscriptions")
 }
