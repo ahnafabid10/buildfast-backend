@@ -2,6 +2,7 @@ import { Router } from "express";
 import { OTP_CONFIG } from "../config/otp.config";
 import { rateLimit } from "../middleware/security";
 import { authRoutes } from "../module/auth/auth.route";
+import { stripeRoutes } from "../module/payments/stripe/stripe.route";
 import { userRoutes } from "../module/user/user.route";
 
 const router = Router();
@@ -13,5 +14,6 @@ router.use(
 );
 router.use("/users", userRoutes);
 router.use("/auth", authRoutes);
+router.use("/payments/stripe", stripeRoutes);
 
 export const IndexRoutes = router;

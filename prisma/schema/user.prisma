@@ -26,5 +26,7 @@ model User {
   createdAt               DateTime     @default(now())
   updatedAt               DateTime     @updatedAt
 
+  subscription            Subscription?
+
   @@map("users")
 }

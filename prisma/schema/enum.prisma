@@ -7,3 +7,15 @@ enum ActiveStatus {
   ACTIVE
   BLOCKED
 }
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
+
+enum SubscriptionPlan {
+  STARTER
+  PRO
+  BUSINESS
+}

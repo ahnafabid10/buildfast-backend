@@ -26,6 +26,12 @@ app.use(
   })
 );
 
+// Stripe webhook requires the raw JSON buffer for signature verification.
+app.use(
+  "/api/payments/stripe/webhook",
+  express.raw({ type: "application/json", limit: "1mb" })
+);
+
 app.use(express.json({ limit: "256kb" }));
 app.use(express.urlencoded({ extended: false, limit: "64kb" }));
 app.use(cookieParser());

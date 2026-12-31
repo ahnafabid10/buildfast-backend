@@ -24,6 +24,11 @@ const envSchema = z
     RESEND_API_KEY: z.string().default(""),
     SENDER_EMAIL: z.string().default("no-reply@buildfast.com"),
 
+    STRIPE_SECRET_KEY: z.string().default(""),
+    STRIPE_WEBHOOK_SECRET: z.string().default(""),
+    STRIPE_PRO_PRICE_ID: z.string().default(""),
+    STRIPE_BUSINESS_PRICE_ID: z.string().default(""),
+
     RATE_LIMIT_HASH_SECRET: z.string().optional(),
     OTP_HMAC_SECRET: z.string().optional(),
     COOKIE_SAME_SITE: z.enum(["lax", "none", "strict"]).default("lax"),
@@ -107,6 +112,12 @@ const config = {
   resend: {
     api_key: env.RESEND_API_KEY,
     sender_email: env.SENDER_EMAIL,
+  },
+  stripe: {
+    secret_key: env.STRIPE_SECRET_KEY,
+    webhook_secret: env.STRIPE_WEBHOOK_SECRET,
+    pro_price_id: env.STRIPE_PRO_PRICE_ID,
+    business_price_id: env.STRIPE_BUSINESS_PRICE_ID,
   },
   security: {
     rate_limit_hash_secret: env.RATE_LIMIT_HASH_SECRET || "",
